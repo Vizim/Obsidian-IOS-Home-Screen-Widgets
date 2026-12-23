@@ -33,8 +33,10 @@ have a due date or a priority.
 
 ## Options
 
+Leave the two daily note lines empty to use whatever Obsidian's own Daily notes settings say.
+
 - Daily notes folder: Daily
-- Daily note format: YYYY-MM-DD
+- Daily note format:
 - Accent: #f97316
 - Vault name:
 - Numbers title: Numbers

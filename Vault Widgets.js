@@ -20,6 +20,8 @@
 //   "consistency year" shows a full year on the large size.
 //   Add a hex to recolour one widget: "week #22c55e".
 //
+// Daily notes are found using Obsidian's own Daily notes settings (folder and date format).
+//
 // Where things live in the vault
 //   Tasks    "- [ ]" lines in your daily notes, plus dated or priority tasks in the notes you list.
 //   Habits   properties at the top of each daily note, for example "gym: true".
@@ -40,6 +42,8 @@ const SETTINGS_NOTE = "Widget.md";
 // "widget": taps change the note in place. If taps do nothing on your phone, set this to "app":
 // a tap then opens Scriptable for a moment to make the change.
 const TAPS = "widget";
+// Obsidian's settings folder inside the vault. Only change this if you renamed it in Obsidian.
+const OBSIDIAN_FOLDER = ".obsidian";
 
 const REFRESH_MINUTES = 15;
 // Open tasks in daily notes are carried forward this many days.
@@ -424,8 +428,10 @@ have a due date or a priority.
 
 ## Options
 
-- Daily notes folder: Daily
-- Daily note format: YYYY-MM-DD
+Leave the two daily note lines empty to use whatever Obsidian's own Daily notes settings say.
+
+- Daily notes folder:
+- Daily note format:
 - Accent: #f97316
 - Vault name:
 - Numbers title: Numbers
@@ -475,8 +481,14 @@ function parseSettings(text) {
       if (!kv) return;
       const key = kv[1].trim().toLowerCase();
       const val = kv[2].trim();
-      if (key === "daily notes folder") s.dailyFolder = val.replace(/^\/+|\/+$/g, "");
-      else if (key === "daily note format" && val) s.dailyFormat = val;
+      if (key === "daily notes folder" && val) {
+        // "/" means the top level of the vault.
+        s.dailyFolder = val.replace(/^\/+|\/+$/g, "");
+        s.folderSet = true;
+      } else if (key === "daily note format" && val) {
+        s.dailyFormat = val;
+        s.formatSet = true;
+      }
       else if (key === "accent" && HEX_RE.test(val)) s.accent = val.toLowerCase();
       else if (key === "vault name") s.vaultName = val;
       else if (key === "numbers title" && val) s.numbersTitle = val;
@@ -487,10 +499,21 @@ function parseSettings(text) {
   return s;
 }
 
-// "YYYY-MM-DD" style formats. Slashes make folders: "YYYY/MM/YYYY-MM-DD".
+// Obsidian's date formats: YYYY YY MMMM MMM MM M Do DD D dddd ddd dd, with [text] kept as written.
+// Slashes make folders: "YYYY/MM/YYYY-MM-DD".
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 function formatDay(iso, format) {
   const [y, m, d] = iso.split("-");
-  return format.replace(/YYYY|YY|MM|DD|M|D/g, (t) => ({ YYYY: y, YY: y.slice(2), MM: m, DD: d, M: String(Number(m)), D: String(Number(d)) })[t]);
+  const mi = Number(m) - 1;
+  const dn = Number(d);
+  const dow = parseIso(iso).getDay();
+  const ord = dn % 10 === 1 && dn !== 11 ? "st" : dn % 10 === 2 && dn !== 12 ? "nd" : dn % 10 === 3 && dn !== 13 ? "rd" : "th";
+  const map = {
+    YYYY: y, YY: y.slice(2), MMMM: MONTH_NAMES[mi], MMM: MONTH_NAMES[mi].slice(0, 3), MM: m, M: String(mi + 1),
+    Do: `${dn}${ord}`, DD: d, D: String(dn), dddd: DAY_NAMES[dow], ddd: DAY_NAMES[dow].slice(0, 3), dd: DAY_NAMES[dow].slice(0, 2),
+  };
+  return format.replace(/\[([^\]]*)\]|YYYY|YY|MMMM|MMM|MM|M|Do|DD|D|dddd|ddd|dd/g, (t, literal) => (literal !== undefined ? literal : map[t]));
 }
 function dailyRel(iso, settings) {
   return `${settings.dailyFolder ? settings.dailyFolder + "/" : ""}${formatDay(iso, settings.dailyFormat)}.md`;
@@ -607,6 +630,23 @@ function taskNoteFiles(settings) {
 
 // ---------------------------------------------------------------- loading the vault
 
+// The settings note, with the daily note folder and format filled in from Obsidian's own
+// Daily notes settings when the note leaves them empty.
+async function loadSettings() {
+  const text = await readNote(SETTINGS_NOTE, true);
+  const settings = parseSettings(text || "");
+  settings.missing = text === null;
+  if (!settings.folderSet || !settings.formatSet) {
+    let own = null;
+    try {
+      own = JSON.parse((await readNote(`${OBSIDIAN_FOLDER}/daily-notes.json`, true)) || "null");
+    } catch (e) {}
+    if (own && !settings.folderSet && typeof own.folder === "string") settings.dailyFolder = own.folder.replace(/^\/+|\/+$/g, "");
+    if (own && !settings.formatSet && typeof own.format === "string" && own.format.trim()) settings.dailyFormat = own.format.trim();
+  }
+  return settings;
+}
+
 function cachePath() {
   const fm = FileManager.local();
   return fm.joinPath(fm.documentsDirectory(), CACHE_FILE);
@@ -633,9 +673,7 @@ const LIVE_DAYS = 14;
 async function loadSnapshot(now, old, wait) {
   openVault();
   const today = isoDate(now);
-  const settingsText = await readNote(SETTINGS_NOTE, true);
-  const settings = parseSettings(settingsText || "");
-  settings.missing = settingsText === null;
+  const settings = await loadSettings();
   OPEN.url = settings.vaultName ? `obsidian://open?vault=${encodeURIComponent(settings.vaultName)}` : "obsidian://open";
   const props = settings.habits.map((h) => h.id).concat(settings.numbers.map((n) => n.id));
   const pick = (text) => {
@@ -780,7 +818,7 @@ function roundTo(value, step) {
 async function runAction(id, now, old) {
   const parts = String(id || "").split("|").map(decodeURIComponent);
   openVault();
-  const settings = parseSettings((await readNote(SETTINGS_NOTE, true)) || "");
+  const settings = await loadSettings();
   const today = isoDate(now);
 
   if (parts[0] === "h") {
@@ -1923,9 +1961,8 @@ async function checkAccess(now) {
     return `No File Bookmark named "${BOOKMARK}".\n\n${NO_BOOKMARK_HELP}`;
   }
   lines.push(`Vault folder: found`);
-  const settingsText = await readNote(SETTINGS_NOTE, true);
-  const settings = parseSettings(settingsText || "");
-  lines.push(settingsText === null ? `${SETTINGS_NOTE}: missing` : `${SETTINGS_NOTE}: ${settings.habits.length} habits, ${settings.numbers.length} numbers`);
+  const settings = await loadSettings();
+  lines.push(settings.missing ? `${SETTINGS_NOTE}: missing` : `${SETTINGS_NOTE}: ${settings.habits.length} habits, ${settings.numbers.length} numbers`);
   const rel = dailyRel(isoDate(now), settings);
   lines.push(`Today's note: ${rel} (${(await readNote(rel, true)) === null ? "not there yet" : "found"})`);
   try {
@@ -2044,7 +2081,7 @@ if (IN_SCRIPTABLE && !globalThis.__VAULT_WIDGETS_TEST__) {
 if (globalThis.__VAULT_WIDGETS_TEST__) {
   Object.assign(globalThis.__VAULT_WIDGETS_TEST__, {
     parseTasks, collectHomeTasks, toggleTaskLine, headingsOf, readProps, setProp, isOn, parseSettings, formatDay, dailyRel,
-    loadSnapshot, buildView, runAction, buildWidget, runInWidget, runInApp, taskActionId, heatStats, checkAccess, readCache,
+    loadSnapshot, loadSettings, buildView, runAction, buildWidget, runInWidget, runInApp, taskActionId, heatStats, checkAccess, readCache,
     isoDate, addDays, weekKeyOf, dayIndexOf, SETTINGS_TEMPLATE, VAULT,
   });
 }

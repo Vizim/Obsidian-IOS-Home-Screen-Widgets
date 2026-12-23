@@ -127,16 +127,19 @@ await test('settings note: the shipped template parses, and odd input falls back
   assert.deepEqual(s.habits.map((h) => [h.label, h.id, h.icon, h.target]), [['GYM', 'gym', 'dumbbell', 4], ['READ', 'read', 'book', 7], ['OUTSIDE', 'outside', 'sun', 5]]);
   assert.deepEqual(s.numbers.map((n) => [n.name, n.id, n.unit, n.step, n.total]), [['Calories', 'calories', 'kcal', 100, true], ['Weight', 'weight', 'lb', 0.2, false], ['Protein', 'protein', 'g', 10, true]]);
   assert.deepEqual(s.taskNotes, ['Projects/']);
-  assert.equal(s.dailyFolder, 'Daily'); assert.equal(s.accent, '#f97316'); assert.equal(s.doneDate, false);
+  assert.equal(s.dailyFolder, ''); assert.ok(!s.folderSet && !s.formatSet); assert.equal(s.accent, '#f97316'); assert.equal(s.doneDate, false);
   const odd = T.parseSettings('## Habits\n| Habit | Property | Icon | Weekly goal |\n|---|---|---|---|\n| Deep Work | | | 99 |\n## Options\n- Accent: purple\n- Daily note format: YYYY/MM/YYYY-MM-DD');
   assert.deepEqual(odd.habits.map((h) => [h.id, h.prop, h.target]), [['deep work', 'Deep Work', 7]]);
   assert.equal(odd.accent, '#f97316');
   assert.equal(T.dailyRel('2026-03-05', odd), '2026/03/2026-03-05.md');
   assert.equal(T.formatDay('2026-03-05', 'D-M-YY'), '5-3-26');
+  assert.equal(T.formatDay('2026-03-05', 'dddd, MMMM Do YYYY'), 'Thursday, March 5th 2026');
+  assert.equal(T.formatDay('2026-12-22', '[Day] ddd DD MMM'), 'Day Tue 22 Dec');
 });
 
 // ---- 2. end to end against the fake vault
 put('Widget.md', T.SETTINGS_TEMPLATE.replace('- Projects/', '- Projects/\n- Someday'));
+put('.obsidian/daily-notes.json', JSON.stringify({ folder: 'Daily', format: 'YYYY-MM-DD', template: '' }));
 put('Daily/2026-12-22.md', '---\ngym: true\ncalories: 1200\n---\n## Errands\n- [ ] Post the parcel\n- [ ] Buy oat milk\n- [x] Call the bank\n');
 put('Daily/2026-12-21.md', '---\ngym: true\nread: true\nweight: 180.6\n---\n- [ ] Book the dentist\n');
 put('Daily/2026-12-20.md', '---\nread: yes\n---\n');
@@ -251,7 +254,7 @@ await test('every card renders in every size; empty and missing setups explain t
   const settings = get('Widget.md');
   files.delete('/vault/Widget.md');
   assert.ok(texts(await render('medium', 'habits')).some((t) => t.includes('Create settings note')));
-  assert.ok(texts(await render('large', 'todo')).includes('Nothing open.'));
+  assert.ok(texts(await render('large', 'todo')).includes('Post the parcel'));
   assert.ok(texts(await render('large', 'numbers')).some((t) => t.includes('Add rows under "Numbers"')));
   put('Widget.md', settings);
   state.bookmark = false; T.VAULT.root = null;
@@ -264,6 +267,29 @@ await test('nothing is ever written outside daily notes, listed notes and the ca
   const outside = writes.filter((p) => !/^\/vault\/(Daily\/\d{4}-\d{2}-\d{2}\.md|Projects\/Trip\.md|\.vault-widgets-check)$/.test(p) && p !== '/docs/vault-widgets-cache.json');
   assert.deepEqual(outside, []);
   assert.equal(get('Private.md'), '- [ ] never listed !!\n');
+});
+
+await test('daily notes follow Obsidian\'s own settings unless the settings note overrides them', async () => {
+  // stock vault: no daily-notes.json means the top level and YYYY-MM-DD
+  const own = get('.obsidian/daily-notes.json');
+  files.delete('/vault/.obsidian/daily-notes.json');
+  put('2026-12-22.md', '- [ ] top level task\n');
+  assert.ok(texts(await render('large', 'todo')).includes('top level task'));
+  // Obsidian set to a folder and a wordy format
+  put('.obsidian/daily-notes.json', JSON.stringify({ folder: '/Journal/', format: 'YYYY/MMMM Do' }));
+  put('Journal/2026/December 22nd.md', '- [ ] journal task\n');
+  let tx = texts(await render('large', 'todo'));
+  assert.ok(tx.includes('journal task') && !tx.includes('top level task'));
+  // the settings note wins when it says something
+  put('Widget.md', get('Widget.md').replace('- Daily notes folder:', '- Daily notes folder: Daily').replace('- Daily note format:', '- Daily note format: YYYY-MM-DD'));
+  tx = texts(await render('large', 'todo'));
+  assert.ok(tx.includes('Post the parcel') && !tx.includes('journal task'));
+  put('Widget.md', get('Widget.md').replace('- Daily notes folder: Daily', '- Daily notes folder:').replace('- Daily note format: YYYY-MM-DD', '- Daily note format:'));
+  // a broken settings file falls back to the defaults and does not crash
+  put('.obsidian/daily-notes.json', '{not json');
+  assert.ok(texts(await render('large', 'todo')).includes('top level task'));
+  put('.obsidian/daily-notes.json', own);
+  files.delete('/vault/2026-12-22.md'); files.delete('/vault/Journal/2026/December 22nd.md');
 });
 
 console.log(`\n${pass} passed`);

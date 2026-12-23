@@ -10,7 +10,7 @@ Tick tasks, tick habits and log numbers straight from the Home Screen, without o
   <img src="screenshots/week.png" width="270" alt="This week widget">
 </p>
 
-> **Status: first public release.** This script was adapted from a private version I use every day. The cards and the tap handling are the same code, but the part that reads and writes vault files is new and has had little testing on real phones. Try it on the demo vault first, and keep a backup of your notes. Bug reports are welcome.
+> **Status: first public release.** This script was adapted from a private version I use every day. It has been tested on an iPhone 17 Pro and not yet on other models. It edits your notes, so try it on a test vault first and keep a backup. Bug reports are welcome.
 
 ## What you get
 
@@ -42,7 +42,7 @@ You need an iPhone, the Obsidian app with a vault on the phone, and the free Scr
 1. **Add the script.** In Scriptable, create a new script, name it `Vault Widgets`, and paste in the contents of `Vault Widgets.js`.
 2. **Point Scriptable at your vault.** In Scriptable open Settings, then File Bookmarks, add your vault folder and name the bookmark `Obsidian`.
 3. **Check access.** Run the script and choose "Check vault access". It tells you whether it can see the vault and write to it.
-4. **Create the settings note.** Run the script again and choose "Create settings note". This adds `Widget.md` to your vault. Open it in Obsidian and edit the tables.
+4. **Create the settings note.** Run the script again and choose "Create settings note". This adds `Widget.md` to your vault. Open it in Obsidian and edit the tables. Daily notes are found automatically from Obsidian's Daily notes settings.
 5. **Add a widget.** Long-press the Home Screen, add a Scriptable widget, then long-press it and choose Edit Widget:
    - Script: `Vault Widgets`
    - When Interacting: `Run Script`
@@ -75,8 +75,8 @@ Habits, goals and options live in a markdown note in your vault, `Widget.md`, so
 
 ## Options
 
-- Daily notes folder: Daily
-- Daily note format: YYYY-MM-DD
+- Daily notes folder:
+- Daily note format:
 - Accent: #f97316
 - Vault name:
 - Numbers title: Numbers
@@ -87,9 +87,11 @@ Habits, goals and options live in a markdown note in your vault, `Widget.md`, so
 - **Habits.** One row per habit. Property is the name used in each daily note. Weekly goal is how many days a week you are aiming for. Icon is a short name from the list near the top of the script, or any SF Symbol name.
 - **Numbers.** Type `total` adds up over the day and starts at zero, like calories. Type `measure` is a reading that carries on from the last one, like weight. The first measure is the one that gets charted. Step is how much one tap of plus or minus changes it.
 - **Task notes.** Daily notes are always included. List other notes or folders to pull in their tasks.
-- **Options.** The daily note format understands `YYYY`, `YY`, `MM`, `DD`, `M` and `D`, and slashes for folders, for example `YYYY/MM/YYYY-MM-DD`. Vault name is only used so a tap on a card title opens the right vault. Numbers habit picks which habit the Numbers card features.
+- **Options.** Leave the two daily note lines empty and the script uses Obsidian's own Daily notes settings, so notes are found wherever Obsidian creates them. Fill them in only to override that. Formats use Obsidian's date tokens, such as `YYYY-MM-DD` or `YYYY/MM/YYYY-MM-DD`. Vault name is only used so a tap on a card title opens the right vault. Numbers habit picks which habit the Numbers card features.
 
 ## Where your data lives
+
+Everything is stock Obsidian: checkbox tasks, Properties and Daily notes. No plugins are needed.
 
 Habits and numbers are properties at the top of each daily note:
 
